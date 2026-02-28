@@ -1,117 +1,142 @@
-export const dynamic = 'force-dynamic'
+import { NextRequest, NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/supabase'
 
-import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const TOOLS = [
+const tools = [
   {
-    name: 'list_invoices',
-    description: 'List invoices with optional status filter',
-    inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['draft', 'sent', 'paid', 'overdue'] }, limit: { type: 'number' } } }
+    name: 'list_contacts',
+    description: 'List CRM contacts with optional search query',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User ID to fetch contacts for' },
+        q: { type: 'string', description: 'Search query (name or email)' },
+        limit: { type: 'number', description: 'Max results (default 20)' },
+      },
+      required: ['user_id'],
+    },
   },
   {
-    name: 'get_invoice',
-    description: 'Get a single invoice by ID',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
+    name: 'create_contact',
+    description: 'Create a new contact in the CRM',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User ID' },
+        first_name: { type: 'string', description: 'First name' },
+        last_name: { type: 'string', description: 'Last name' },
+        email: { type: 'string', description: 'Email address' },
+        phone: { type: 'string', description: 'Phone number' },
+        title: { type: 'string', description: 'Job title' },
+      },
+      required: ['user_id', 'first_name'],
+    },
   },
   {
-    name: 'create_invoice',
-    description: 'Create a new invoice',
-    inputSchema: { type: 'object', properties: { client_name: { type: 'string' }, client_email: { type: 'string' }, line_items: { type: 'array' }, due_date: { type: 'string' }, notes: { type: 'string' } }, required: ['client_name'] }
+    name: 'list_deals',
+    description: 'List deals from the pipeline with optional stage filter',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User ID' },
+        stage: { type: 'string', description: 'Filter by stage: Lead, Qualified, Proposal, Won, Lost' },
+      },
+      required: ['user_id'],
+    },
   },
   {
-    name: 'get_invoice_summary',
-    description: 'Get summary stats: total revenue, outstanding, count by status',
-    inputSchema: { type: 'object', properties: {} }
-  },
-  {
-    name: 'mark_invoice_paid',
-    description: 'Mark an invoice as paid',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
+    name: 'create_deal',
+    description: 'Create a new deal in the pipeline',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User ID' },
+        title: { type: 'string', description: 'Deal title' },
+        value: { type: 'number', description: 'Deal value in USD' },
+        stage: { type: 'string', description: 'Pipeline stage: Lead, Qualified, Proposal, Won, Lost' },
+        contact_id: { type: 'string', description: 'Associated contact ID' },
+        company_id: { type: 'string', description: 'Associated company ID' },
+        notes: { type: 'string', description: 'Deal notes' },
+      },
+      required: ['user_id', 'title'],
+    },
   },
 ]
 
-const demoInvoices = [
-  { id: 'inv_1', invoice_number: 'INV-001', client_name: 'Acme Corp', total: 1500, status: 'paid' },
-  { id: 'inv_2', invoice_number: 'INV-002', client_name: 'Globex Inc', total: 3200, status: 'sent' },
-  { id: 'inv_3', invoice_number: 'INV-003', client_name: 'Initech', total: 850, status: 'draft' },
-]
+async function handleToolCall(name: string, input: Record<string, any>) {
+  switch (name) {
+    case 'list_contacts': {
+      let query = supabaseAdmin
+        .from('contacts')
+        .select('*')
+        .eq('user_id', input.user_id)
+        .order('created_at', { ascending: false })
+        .limit(input.limit || 20)
+      if (input.q) {
+        query = query.or(`first_name.ilike.%${input.q}%,last_name.ilike.%${input.q}%,email.ilike.%${input.q}%`)
+      }
+      const { data, error } = await query
+      if (error) return { error: error.message }
+      return { contacts: data, count: data?.length || 0 }
+    }
 
-function getClient() {
-  const u = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-  const k = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-  return u && k ? createClient(u, k) : null
+    case 'create_contact': {
+      const { user_id, ...rest } = input
+      const { data, error } = await supabaseAdmin
+        .from('contacts')
+        .insert({ ...rest, user_id })
+        .select()
+        .single()
+      if (error) return { error: error.message }
+      return { contact: data }
+    }
+
+    case 'list_deals': {
+      let query = supabaseAdmin
+        .from('deals')
+        .select('*, contacts(first_name, last_name), companies(name)')
+        .eq('user_id', input.user_id)
+        .order('created_at', { ascending: false })
+      if (input.stage) {
+        query = query.eq('stage', input.stage)
+      }
+      const { data, error } = await query
+      if (error) return { error: error.message }
+      return { deals: data, count: data?.length || 0 }
+    }
+
+    case 'create_deal': {
+      const { user_id, ...rest } = input
+      const { data, error } = await supabaseAdmin
+        .from('deals')
+        .insert({ ...rest, user_id, stage: rest.stage || 'Lead' })
+        .select()
+        .single()
+      if (error) return { error: error.message }
+      return { deal: data }
+    }
+
+    default:
+      return { error: `Unknown tool: ${name}` }
+  }
 }
 
 export async function GET() {
-  return NextResponse.json({ name: 'Henry Invoices MCP', version: '1.0.0', tools: TOOLS.map(t => t.name) })
+  return NextResponse.json({ tools })
 }
 
-export async function POST(req: Request) {
-  try {
-    const { method, id, params } = await req.json()
+export async function POST(req: NextRequest) {
+  const body = await req.json()
+  const { method, params } = body
 
-    if (method === 'initialize') {
-      return NextResponse.json({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'henry-invoices', version: '1.0.0' } } })
-    }
-
-    if (method === 'tools/list') {
-      return NextResponse.json({ jsonrpc: '2.0', id, result: { tools: TOOLS } })
-    }
-
-    if (method === 'tools/call') {
-      const { name, arguments: args } = params
-      const sb = getClient()
-      let result: unknown = { demo: true, message: 'Demo mode — connect Supabase for live data' }
-
-      if (name === 'list_invoices') {
-        if (sb) {
-          let q = sb.from('invoices').select('*').order('created_at', { ascending: false }).limit(args?.limit || 50)
-          if (args?.status) q = q.eq('status', args.status)
-          const { data } = await q
-          result = data || []
-        } else {
-          let data = demoInvoices
-          if (args?.status) data = data.filter((i) => i.status === args.status)
-          result = data
-        }
-      } else if (name === 'get_invoice') {
-        if (sb) {
-          const { data } = await sb.from('invoices').select('*').eq('id', args.id).single()
-          result = data || { error: 'Not found' }
-        } else {
-          result = demoInvoices.find(i => i.id === args.id) || { error: 'Not found' }
-        }
-      } else if (name === 'create_invoice') {
-        if (sb) {
-          const { data } = await sb.from('invoices').insert({ ...args, status: 'draft', issue_date: new Date().toISOString().slice(0, 10) }).select().single()
-          result = data
-        } else {
-          result = { id: `inv_${Date.now()}`, ...args, status: 'draft', demo: true }
-        }
-      } else if (name === 'get_invoice_summary') {
-        if (sb) {
-          const { data } = await sb.from('invoices').select('status,total')
-          const invoices = data || []
-          result = { total_revenue: invoices.filter((i: { status: string; total: number }) => i.status === 'paid').reduce((s: number, i: { total: number }) => s + i.total, 0), outstanding: invoices.filter((i: { status: string; total: number }) => i.status === 'sent').reduce((s: number, i: { total: number }) => s + i.total, 0), counts: invoices.reduce((acc: Record<string, number>, i: { status: string }) => { acc[i.status] = (acc[i.status] || 0) + 1; return acc }, {}) }
-        } else {
-          result = { total_revenue: 1500, outstanding: 3200, counts: { paid: 1, sent: 1, draft: 1 }, demo: true }
-        }
-      } else if (name === 'mark_invoice_paid') {
-        if (sb) {
-          const { data } = await sb.from('invoices').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', args.id).select().single()
-          result = data
-        } else {
-          result = { id: args.id, status: 'paid', demo: true }
-        }
-      }
-
-      return NextResponse.json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] } })
-    }
-
-    return NextResponse.json({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } })
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : 'Unknown error'
-    return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: msg } }, { status: 400 })
+  if (method === 'tools/list') {
+    return NextResponse.json({ tools })
   }
+
+  if (method === 'tools/call') {
+    const { name, arguments: args } = params
+    const result = await handleToolCall(name, args || {})
+    return NextResponse.json({ result })
+  }
+
+  return NextResponse.json({ error: 'Unknown method' }, { status: 400 })
 }

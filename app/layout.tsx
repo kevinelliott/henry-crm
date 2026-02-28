@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Henry — Professional Invoice Management",
-  description: "Create professional invoices in seconds. Send, track, and get paid faster.",
+  title: "Henry CRM — Your CRM, not your accountant's",
+  description: "Manage contacts, track companies, and close deals with a visual kanban pipeline.",
 };
 
 export default function RootLayout({

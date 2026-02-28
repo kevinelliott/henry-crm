@@ -4,44 +4,54 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
-  FileText,
   Users,
+  Building2,
+  TrendingUp,
   Settings,
   Plus,
   LogOut,
 } from 'lucide-react'
+import { createClient } from '@/lib/supabase'
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-  { href: '/dashboard/clients', label: 'Clients', icon: Users },
+  { href: '/dashboard/contacts', label: 'Contacts', icon: Users },
+  { href: '/dashboard/companies', label: 'Companies', icon: Building2 },
+  { href: '/dashboard/deals', label: 'Deals', icon: TrendingUp },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
+  const handleLogout = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    window.location.href = '/login'
+  }
+
   return (
     <div className="flex h-screen bg-[#f8f8f8] overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-64 bg-[#0f0f0f] flex flex-col shrink-0">
+      <aside className="w-60 bg-[#0f0f0f] flex flex-col shrink-0">
         {/* Logo */}
-        <div className="px-6 py-5 border-b border-white/5">
+        <div className="px-5 py-5 border-b border-white/5">
           <Link href="/dashboard" className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
               <span className="text-white font-bold text-sm">H</span>
             </div>
-            <span className="font-semibold text-white text-lg">Henry</span>
+            <span className="font-semibold text-white text-lg">Henry CRM</span>
           </Link>
         </div>
 
-        {/* New Invoice button */}
+        {/* New Deal button */}
         <div className="px-4 py-4">
           <Link
-            href="/dashboard/new"
+            href="/dashboard/deals/new"
             className="flex items-center gap-2 w-full bg-indigo-600 text-white px-4 py-2.5 rounded-lg hover:bg-indigo-500 transition-colors font-medium text-sm"
           >
             <Plus size={16} />
-            New Invoice
+            New Deal
           </Link>
         </div>
 
@@ -67,44 +77,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               )
             })}
           </div>
-
-          <div className="mt-6 pt-6 border-t border-white/5">
-            <div className="px-3 mb-3">
-              <p className="text-xs font-medium text-gray-600 uppercase tracking-wider">Recent Invoices</p>
-            </div>
-            <div className="space-y-0.5">
-              {[
-                { num: 'INV-003', client: 'Elena Rodriguez', id: 'inv-3' },
-                { num: 'INV-002', client: 'Marcus Williams', id: 'inv-2' },
-                { num: 'INV-001', client: 'Sarah Chen', id: 'inv-1' },
-              ].map((inv) => (
-                <Link
-                  key={inv.id}
-                  href={`/dashboard/${inv.id}/edit`}
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-xs text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-all"
-                >
-                  <FileText size={14} />
-                  <div className="min-w-0">
-                    <div className="font-medium text-gray-400">{inv.num}</div>
-                    <div className="truncate text-gray-600">{inv.client}</div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
         </nav>
 
         {/* User */}
         <div className="px-4 py-4 border-t border-white/5">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-indigo-600/30 flex items-center justify-center shrink-0">
-              <span className="text-indigo-400 font-semibold text-sm">A</span>
+              <span className="text-indigo-400 font-semibold text-sm">U</span>
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-white truncate">Alex Johnson</div>
-              <div className="text-xs text-gray-500 truncate">alex@ajdesign.co</div>
+              <div className="text-sm font-medium text-white truncate">My Account</div>
             </div>
-            <button className="text-gray-600 hover:text-gray-400 transition-colors">
+            <button
+              onClick={handleLogout}
+              className="text-gray-600 hover:text-gray-400 transition-colors"
+              title="Sign out"
+            >
               <LogOut size={15} />
             </button>
           </div>
